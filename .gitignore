@@ -46,3 +46,11 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local Firebase tooling
+.firebase/
+*-debug.log
+firebase.local*.json
+*.local.log
+
+android/.kotlin/

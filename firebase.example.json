@@ -1,0 +1,6 @@
+{
+ "FIREBASE_PROJECT_ID":"replace-with-project-id",
+ "FIREBASE_APP_ID":"replace-with-platform-app-id",
+ "FIREBASE_SENDER_ID":"replace-with-messaging-sender-id",
+ "FIREBASE_API_KEY":"replace-with-client-api-key"
+}

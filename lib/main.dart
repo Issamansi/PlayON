@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'data/training.dart';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,6 +12,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 part 'data/local.dart';
 part 'design.dart';
+part 'features/account.dart';
+part 'features/diary.dart';
 part 'features/home.dart';
 part 'features/identity.dart';
 part 'features/competition.dart';
@@ -19,7 +24,15 @@ part 'features/access.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   repository = Local(await SharedPreferences.getInstance());
-  runApp(const ProviderScope(child: PlayOn()));
+  // The Firebase web emulator places a fixed warning over the bottom edge.
+  runApp(
+    const ProviderScope(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: kIsWeb && emulated ? 38 : 0),
+        child: AccountRoot(),
+      ),
+    ),
+  );
 }
 
 final router = GoRouter(
@@ -37,7 +50,8 @@ final router = GoRouter(
 );
 
 class PlayOn extends ConsumerWidget {
-  const PlayOn({super.key});
+  final VoidCallback? onExit;
+  const PlayOn({super.key, this.onExit});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(session);
@@ -46,29 +60,49 @@ class PlayOn extends ConsumerWidget {
       title: 'PlayON',
       debugShowCheckedModeBanner: false,
       routerConfig: router,
+      builder: (context, child) => onExit == null
+          ? child!
+          : Column(
+              children: [
+                Material(
+                  color: ink,
+                  child: SafeArea(
+                    bottom: false,
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Text(
+                            data['arabic'] == true ? 'عرض محلي' : 'Local demo',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: onExit,
+                          child: Text(
+                            data['arabic'] == true
+                                ? 'العودة إلى السجل'
+                                : 'Back to training',
+                            style: const TextStyle(color: lime),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: child!,
+                  ),
+                ),
+              ],
+            ),
       locale: Locale(data['arabic'] == true ? 'ar' : 'en'),
       supportedLocales: const [Locale('en'), Locale('ar')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: dark ? Brightness.dark : Brightness.light,
-        scaffoldBackgroundColor: dark ? ink : const Color(0xfff3f5f8),
-        colorScheme:
-            ColorScheme.fromSeed(
-              seedColor: lime,
-              brightness: dark ? Brightness.dark : Brightness.light,
-            ).copyWith(
-              primary: dark ? lime : const Color(0xff446000),
-              surface: dark ? const Color(0xff161c24) : Colors.white,
-            ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      ),
+      theme: playTheme(dark),
     );
   }
 }
@@ -164,3 +198,24 @@ class Screen extends ConsumerState<Hub> {
     };
   }
 }
+
+ThemeData playTheme(bool dark) => ThemeData(
+  useMaterial3: true,
+  brightness: dark ? Brightness.dark : Brightness.light,
+  scaffoldBackgroundColor: dark ? ink : const Color(0xfff3f5f8),
+  colorScheme:
+      ColorScheme.fromSeed(
+        seedColor: lime,
+        brightness: dark ? Brightness.dark : Brightness.light,
+      ).copyWith(
+        primary: dark ? lime : const Color(0xff446000),
+        surface: dark ? const Color(0xff161c24) : Colors.white,
+      ),
+  inputDecorationTheme: InputDecorationTheme(
+    filled: true,
+    border: OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide.none,
+    ),
+  ),
+);

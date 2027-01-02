@@ -1,53 +1,74 @@
-# PlayON
+# PlayON • Training diary
 
-Play. Prove. Get Discovered.
+The course application uses Flutter, Firebase Authentication and Cloud Firestore. The sports marketplace prototype remains a separate, explicitly labelled local demo. Its mock sign-in, OTP and athlete identities cannot unlock the training diary. See [demo notes](docs/DEMO.md).
 
-Flutter prototype for a fictional Jordan sports network. All names, performance records, activity, commercial metrics, credentials and transactions are demonstration data. Use fictional information. The bundled photography is AI-generated.
+## تشغيل المشروع على Windows
 
-## Windows quick start
+تحتاج Flutter وNode.js وJava 21 أو أحدث. استخدم حسابات تجريبية فقط على المحاكيات. افتح نافذتين في مجلد المشروع الذي يحتوي على pubspec.yaml. في النافذة الأولى شغّل المحاكيات وانتظر ظهور رسالة الجاهزية. في النافذة الثانية شغّل التطبيق. يعمل المشروع محليًا دون مفاتيح Firebase. بيانات المحاكيات مؤقتة ما لم تحفظها بخيارات الاستيراد والتصدير.
 
-Install Flutter stable (developed with 3.47.8 and Dart 3.13.7), Git and Chrome. Add the Flutter bin directory to PATH. For Android, install Android Studio, its bundled JDK, SDK platform 36, platform tools and command line tools. In PowerShell, open the project directory containing pubspec.yaml.
+### 1. Local Firebase
 
-    flutter doctor -v
-    flutter doctor --android-licenses
+Use Flutter stable (tested SDK 3.47.8), Node 22 or newer and Java 21+ (Android Studio JBR is detected by the script). In PowerShell in this directory run
+
     flutter pub get
+    .\tool\start_emulators.ps1
+
+Alternatively use the command below from a terminal with a recent Java on PATH. The first launch downloads the CLI and Firestore emulator.
+
+    npx.cmd --yes firebase-tools@16.0.1 emulators:start --project demo-playon --only auth,firestore
+
+Keep the terminal open. The emulator suite binds to loopback only. Auth uses 9099 and Firestore uses 8088. To preserve local test accounts and documents between emulator restarts, add --export-on-exit=./.firebase/state and, on subsequent starts, --import=./.firebase/state. Never use real credentials in this mode. Password reset links appear in the emulator output.
+
+### 2. Run the client in a second terminal
+
     flutter run -d chrome
+
+For an Android virtual device, run flutter devices and flutter run -d DEVICE_ID. FlutterFire maps loopback to the emulator host. For a physical Android device connected via USB, use these commands so the emulator traffic stays on the machine. Use a debug build.
+
+    adb reverse tcp:9099 tcp:9099
+    adb reverse tcp:8088 tcp:8088
+    flutter run --dart-define=EMULATOR_HOST=localhost -d DEVICE_ID
+
+For a physical device where the SDK remaps localhost, use the live Firebase configuration below. An APK built without project details requires reachable local services. iOS builds require macOS, Xcode and a compatible deployment target.
+
+### 3. Live Firebase project
+
+Create or select your own Firebase project, enable Email/Password in Authentication, create a Firestore database in Native mode and register each target application (Android and iOS ID jo.playon.playon). Copy firebase.example.json to firebase.local.web.json or firebase.local.android.json. Replace its four placeholder values with Firebase client configuration for that platform. Do not add service account credentials, private keys or passwords. With an authorized Firebase CLI login, review existing project rules before deployment. The included rules deny access outside this diary. Use a dedicated project or merge any existing rules first.
+
+    npx.cmd firebase-tools login
+    npx.cmd firebase-tools deploy --only firestore:rules --project YOUR_PROJECT_ID
+    flutter run -d chrome --dart-define-from-file=firebase.local.web.json
+    flutter build apk --debug --dart-define-from-file=firebase.local.android.json
+    flutter build web --dart-define-from-file=firebase.local.web.json
+
+Only an empty FIREBASE_PROJECT_ID selects the local emulator suite. The distributed development builds have no hosted project attached. Do not deploy a locally configured web build as a live client.
+
+### Screens and verification
+
+1. Register with a fictional email and matching passwords (at least eight characters). Test the invalid input messages.
+2. Sign in. The auth stream selects the correct root and discards private routes when the user changes.
+3. The diary lists workouts by descending date. Create a session, choose sport and date, enter minutes, and save.
+4. Edit its duration, mark it completed and check the total. Search the list, filter it, then cancel and confirm deletion.
+5. Open the account screen and sign out. A second account has its own list. Use two browsers signed into the same account to observe live changes. Switch language and theme using the toolbar.
+
+    dart format --output=none --set-exit-if-changed lib test
     flutter analyze
-    flutter test
-    flutter build web
+    flutter test --concurrency=1
+    node tool/check_emulators.mjs
+    flutter build web --no-web-resources-cdn
     flutter build apk --debug
 
-Serve build/web from an HTTP server at the site root. For example, with Python installed, run python -m http.server 8080 --directory build/web and open http://localhost:8080. Opening index.html as a file will not work. Flutter tooling, build dependencies and web engine assets may require network access. Android output goes to build/app/outputs/flutter-apk/app-debug.apk. For iOS use macOS with Xcode, a simulator or signed device, then flutter run -d DEVICE_ID. Debug builds are for development only.
+The Node check expects the running emulators. It creates temporary accounts, verifies authentication, invalid inputs, isolation and data operations, then deletes its own fixtures. Serve build/web via HTTP. The web SDK may download Firebase libraries online. Android output is build/app/outputs/flutter-apk/app-debug.apk.
 
-## Investor walkthrough
+### Architecture
 
-The first screen opens Issa's demo dashboard. Tap the opposing arrows in the header to open Demo mode. Explore also leads to Settings, where you can switch Arabic, change theme, sign out or reset all demo data. Sign out to visit onboarding. Mock OTP is 123456.
+- lib/main.dart initializes local preferences and the account root. Riverpod stores presentation settings and the isolated mock state.
+- lib/features/account.dart provides the initialization, auth stream, registration, login, recovery, validation and error handling.
+- lib/features/diary.dart uses Navigator, forms and a StreamBuilder for the live list. The account screen signs out with FirebaseAuth.
+- lib/data/training.dart holds client configuration, the Training model, Diary interface and FirestoreDiary implementation.
+- users/{uid}/sessions/{id} contains title (2–70 characters), sport (index 0–15), minutes (1–600), date (UTC midnight for the selected calendar day), notes (0–300 characters), done (boolean) and updatedAt (server timestamp). No passwords are stored in documents. A missing parent user document is intentional. Firebase Auth owns the account.
+- firestore.rules checks the UID and document fields. The course scope covers the diary. Bookings, teams, player cards, roles and other local demo data are intentionally excluded from Firestore.
 
-Use the numbered demo shortcuts in order. Return via Home and the arrows after each step. Checks indicate opened shortcuts. The demo athlete (ID 4150) starts with four simulated observations. Accept the demo terms, reveal the card, select a free position in the first verified match and join. Simulate QR check-in, start, record points and finish. The evaluator shortcut opens the correct assessment. Confirm its submission to unlock a rating. Open the card and leaderboard. Use the scout shortcuts to find the same athlete and send a trial. Return to the athlete inbox via the last shortcut and accept. To try a fresh profile select Noor for a separate placement example. Use a reset between demonstrations.
+### Submission
 
-## Architecture
-
-- lib/main.dart starts ProviderScope and MaterialApp.router. GoRouter routes use /feature or /feature-ID. Hub watches one Riverpod session, with transient inputs kept in each screen. Features are Dart library parts with extensions on Screen.
-- lib/data/local.dart defines the Repository boundary and SharedPreferences JSON implementation, roster generators, disciplines, equipment, team sizes, and scoring. Session.put merges changes and persists the demo snapshot. Sport and athlete IDs scope performance. The provisional calculation takes the rounded average of the latest six observed skill values after five observations. It has no scientific validation. Payment does not affect scores.
-- lib/design.dart provides shared responsive navigation, sheets, cards, form controls, charts and photography. English and Arabic strings are paired inline, with Flutter localization delegates setting direction and platform text.
-- test/widget_test.dart covers the scoring threshold and an integrated set of routes with mock preferences.
-
-## Inventory and implementation checklist
-
-- [x] Home, Explore, action sheet, competitions, demo switcher and role dashboards.
-- [x] Welcome slides, sign-in, registration, OTP, profile form, settings and reset simulations.
-- [x] Athlete passport tabs, reversible cards, per-sport skills, progress, radar, evaluation history, dispute submission, talent filters, watchlists and trial responses.
-- [x] Match discovery, simple map and date views, creation, position selection, join and leave, check-in, event log, score and finish, tournament registration.
-- [x] Venue browsing, booking with conflict check and QR, cancellations, refund requests, owner controls. Team creation, invitations and basic squad controls.
-- [x] Posts, comments, saves, chat, notifications, applications, role-based work lists, simple review actions, guardian toggles, subscription simulation.
-- [ ] Full business rules, advanced filters and bespoke workflows for each role and sport. See limitations.
-
-## Limits and roadmap
-
-This is a local prototype. It has no live auth, payments, messaging, external sharing service, maps, camera, machine learning or server. The media viewer uses stills. QR is display-only, PDF export produces a mock confirmation and profile sharing copies text. Future camera and AI concepts are previews.
-
-Fixtures, performance, social counts, earnings and geographic views use illustrative values. Sample entities are reused between sports. Some choices are retained only in the form or saved without downstream logic. Match clocks advance by button. A match result and a verified evaluation are separate simulations. The field uses selectable slots. Full substitutions, drag-and-drop, tournament progression, multi-stage Draft, scholarships, institutions, advanced administration and scheduling remain partial. The shared demo workspace does not isolate accounts. Conversations and notices are local, and some actions only update the sender view. Minor restrictions and guardian controls are illustrative. Do not rely on them for safeguarding. Translations cover the main navigation and flows. Some demo content, role labels and sport terms remain English. The device matrix, accessibility and platform-specific behavior need further testing.
-
-## Integration path
-
-Move each feature to typed repositories behind Riverpod providers. Replace snapshot writes with authenticated APIs and transactions for capacity, booking overlaps, participant eligibility and evaluation provenance. Model invitations as recipient-scoped events. Enforce guardian consent, account separation and verified professional permissions on the server before collecting any personal information. Add moderation and audit history, retention controls, abuse testing, professional safeguarding review and an independently validated rating system. Keep cosmetic purchases separate from rating and recruitment. Replace inline localization with generated translation catalogs as content grows.
+The Word report needs the students' own details, contribution evidence and review. Confirm idea approval and AI permission with the instructor. Attach the university submission form and prepare the live demonstration and individual questions. Do not submit real credentials or emulator exports.

@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/sessions/{sessionId} {
+      function owner() {
+        return request.auth != null && request.auth.uid == uid;
+      }
+      function valid() {
+        let s = request.resource.data;
+        return s.keys().hasOnly(['title','sport','minutes','date','notes','done','updatedAt'])
+          && s.title is string && s.title.size() >= 2 && s.title.size() <= 70
+          && s.title.matches('.*[^\\s].*')
+          && s.sport is int && s.sport >= 0 && s.sport < 16
+          && s.minutes is int && s.minutes >= 1 && s.minutes <= 600
+          && s.date is timestamp && s.date >= timestamp.date(2000,1,1)
+          && s.date < timestamp.date(2101,1,1)
+          && s.notes is string && s.notes.size() <= 300
+          && s.done is bool && s.updatedAt == request.time;
+      }
+      allow read, delete: if owner();
+      allow create, update: if owner() && valid();
+    }
+  }
+}
